@@ -1,0 +1,47 @@
+name: Refresh profile activity
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '27 2 * * *'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/activity.yml'
+      - 'scripts/activity.mjs'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: profile-activity
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    if: github.repository == 'andy35p/andy35p'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Draw public activity and language breakdown
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/activity.mjs
+      - name: Publish the SVG on the activity branch
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git ls-remote --exit-code --heads origin refs/heads/activity; then
+            git fetch --depth=1 origin activity
+            git switch -c activity FETCH_HEAD
+          else
+            git switch --orphan activity
+          fi
+          cp "$RUNNER_TEMP/activity.svg" activity.svg
+          git add activity.svg
+          if ! git diff --cached --quiet; then
+            git commit -m 'Update public activity chart'
+            git push origin HEAD:activity
+          fi
